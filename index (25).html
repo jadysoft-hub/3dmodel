@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#d5dbe0">
+<title>Kabartma: Fotoğraftan 3D</title>
+<style>
+:root{
+  --studio:#d5dbe0; --studio-lo:#b9c2c9; --panel:#f4f6f7; --line:#cfd6db;
+  --ink:#15212b; --soft:#4d5d69; --blue:#1f45d8; --blue-ink:#fff; --bad:#a3231b;
+  --r:10px;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0}
+body{background:var(--panel);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:flex;flex-direction:column;min-height:100dvh}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+[hidden]{display:none!important}
+
+#stage{position:sticky;top:0;z-index:2;height:50dvh;min-height:270px;background:radial-gradient(ellipse at 50% 38%,#eef2f4 0,var(--studio) 55%,var(--studio-lo) 100%);overflow:hidden;flex:none}
+#stage canvas{display:block;width:100%;height:100%;touch-action:none}
+#brand{position:absolute;left:16px;top:calc(12px + env(safe-area-inset-top));margin:0;font-size:19px;font-weight:800;letter-spacing:-.02em;pointer-events:none}
+#tools{position:absolute;right:12px;top:calc(10px + env(safe-area-inset-top));display:flex;flex-direction:column;gap:8px}
+#tools button{width:44px;height:44px;border:0;border-radius:50%;background:#ffffffd9;display:grid;place-items:center}
+#tools button[aria-pressed=true]{background:var(--ink);color:#fff}
+#tools svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#info{position:absolute;left:16px;bottom:12px;margin:0;font-size:13px;color:var(--soft);pointer-events:none}
+#busy{position:absolute;inset:auto 12px 12px;background:var(--ink);color:#fff;border-radius:var(--r);padding:12px 14px;display:flex;align-items:center;gap:12px}
+#busy div{flex:1;min-width:0}
+#busy p{margin:0 0 8px;font-size:14px}
+#busy progress{display:block;width:100%;height:5px;appearance:none;border:0;background:#ffffff33;border-radius:9px;overflow:hidden}
+#busy progress::-webkit-progress-bar{background:#ffffff33}
+#busy progress::-webkit-progress-value{background:#8fa6ff}
+#busy progress::-moz-progress-bar{background:#8fa6ff}
+#busy button{background:none;border:1px solid #ffffff66;color:#fff;border-radius:8px;min-height:40px;padding:0 12px}
+
+main{padding:18px 16px calc(28px + env(safe-area-inset-bottom));width:100%;max-width:560px;margin:0 auto;display:grid;gap:22px}
+h2{font-size:16px;margin:0 0 10px}
+.pick{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.btn{min-height:50px;border-radius:var(--r);border:1.5px solid var(--ink);background:none;font-weight:650;padding:0 14px;display:flex;align-items:center;justify-content:center;text-align:center}
+.btn.main{background:var(--blue);border-color:var(--blue);color:var(--blue-ink);width:100%}
+.btn:disabled{opacity:.45;cursor:default}
+label.btn{cursor:pointer}
+label.btn:focus-within{outline:3px solid var(--blue);outline-offset:2px}
+.sr{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
+#thumbRow{display:flex;gap:12px;align-items:center;margin-top:12px;font-size:14px;color:var(--soft)}
+#thumb{width:64px;height:64px;object-fit:cover;border-radius:8px;background:var(--line)}
+.modes{border:1.5px solid var(--line);border-radius:var(--r);background:#fff;overflow:hidden}
+.modes label{display:grid;grid-template-columns:22px 1fr;gap:4px 12px;padding:13px 14px;cursor:pointer}
+.modes label+label{border-top:1.5px solid var(--line)}
+.modes label:has(:checked){background:#e9edfd}
+.modes input{accent-color:var(--blue);width:20px;height:20px;margin:1px 0 0}
+.modes b{font-weight:650}
+.modes small{grid-column:2;color:var(--soft);font-size:14px}
+fieldset{border:0;margin:0;padding:0;min-width:0}
+legend{padding:0;font-weight:700;margin-bottom:10px}
+.row{display:grid;grid-template-columns:112px 1fr 44px;align-items:center;gap:10px;min-height:44px}
+.row input[type=range]{width:100%;accent-color:var(--blue);height:32px}
+.row output{text-align:right;font-variant-numeric:tabular-nums;color:var(--soft);font-size:14px}
+.row:has(select){min-height:52px}
+.row select{grid-column:2/4;min-height:44px;border:1.5px solid var(--line);border-radius:8px;background:#fff;padding:0 10px}
+#token{width:100%;min-height:48px;border:1.5px solid var(--line);border-radius:8px;padding:0 12px;background:#fff}
+.note{font-size:14px;color:var(--soft);margin:8px 0 0}
+.note a{color:var(--blue)}
+#err{margin:0;padding:12px 14px;border-left:4px solid var(--bad);background:#fbeceb;color:#701610;border-radius:4px;overflow-wrap:anywhere}
+@media(min-width:900px){
+  body{display:grid;grid-template-columns:1fr 420px;height:100dvh;overflow:hidden}
+  #stage{height:100dvh;position:relative}
+  main{overflow:auto;height:100dvh;align-content:start;padding-top:24px}
+}
+</style>
+<script type="importmap">
+{"imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/"
+}}
+</script>
+</head>
+<body>
+<section id="stage" aria-label="3D görüntüleyici">
+  <h1 id="brand">Kabartma</h1>
+  <div id="tools">
+    <button id="tSpin" aria-pressed="true" aria-label="Otomatik döndür" title="Otomatik döndür"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 3v4.5h-4.5"/></svg></button>
+    <button id="tClay" aria-pressed="false" aria-label="Rengi kapat" title="Rengi kapat"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17M12 8h7.4M12 12h8.5M12 16h7.4"/></svg></button>
+    <button id="tWire" aria-pressed="false" aria-label="Tel kafes" title="Tel kafes"><svg viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/></svg></button>
+    <button id="tHome" aria-label="Görünümü sıfırla" title="Görünümü sıfırla"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+  </div>
+  <p id="info"></p>
+  <div id="busy" role="status" hidden><div><p id="busyText"></p><progress id="bar" max="1"></progress></div><button id="cancel">İptal</button></div>
+</section>
+
+<main>
+  <p id="err" role="alert" hidden></p>
+  <section>
+    <h2>Fotoğraf</h2>
+    <div class="pick">
+      <label class="btn">Galeriden seç<input class="sr" id="fGallery" type="file" accept="image/*"></label>
+      <label class="btn">Kamerayla çek<input class="sr" id="fCam" type="file" accept="image/*" capture="environment"></label>
+    </div>
+    <div id="thumbRow" hidden><img id="thumb" alt="Seçilen fotoğraf"><span id="thumbText"></span></div>
+  </section>
+
+  <fieldset>
+    <legend>Nasıl çevrilsin?</legend>
+    <div class="modes">
+      <label><input type="radio" name="mode" value="relief" checked><b>Kabartma, telefonda</b><small>Sınırsız. Fotoğraf cihazdan çıkmaz. Renkli, ön yüzü derinlikli model.</small></label>
+      <label><input type="radio" name="mode" value="shape"><b>Tam 3D, renksiz</b><small>Üyeliksiz. Arka yüzü yapay zekâ tamamlar. Günlük kota var.</small></label>
+      <label><input type="radio" name="mode" value="color"><b>Tam 3D, renkli</b><small>En iyi sonuç. Ücretsiz Hugging Face anahtarı ister.</small></label>
+    </div>
+  </fieldset>
+
+  <section id="tokenBox" hidden>
+    <h2><label for="token">Hugging Face anahtarı</label></h2>
+    <input id="token" type="password" autocomplete="off" spellcheck="false" placeholder="hf_...">
+    <p class="note"><a href="https://huggingface.co/settings/tokens" target="_blank" rel="noopener">huggingface.co/settings/tokens</a> sayfasında “Read” türünde ücretsiz oluşturulur. Bu tarayıcıda saklanır ve Hugging Face’e gönderilir. GitHub’daki koda yazma.</p>
+  </section>
+  <p class="note" id="cloudNote" hidden style="margin:0">Fotoğraf, herkese açık bir Hugging Face sunucusuna yüklenir. Özel fotoğraflar için kabartmayı kullan.</p>
+
+  <button class="btn main" id="go" disabled>3D modele çevir</button>
+
+  <fieldset id="tune" hidden>
+    <legend>Kabartma ayarı</legend>
+    <div class="row"><label for="sDepth">Derinlik</label><input id="sDepth" type="range" min="5" max="150" value="55"><output></output></div>
+    <div class="row"><label for="sCut">Arka planı kes</label><input id="sCut" type="range" min="0" max="90" value="0"><output></output></div>
+    <div class="row"><label for="sSmooth">Yumuşatma</label><input id="sSmooth" type="range" min="0" max="8" value="1"><output></output></div>
+    <div class="row"><label for="sRes">Ayrıntı</label><select id="sRes"><option value="140">Düşük, küçük dosya</option><option value="220" selected>Orta</option><option value="340">Yüksek</option></select></div>
+    <div class="row"><label for="sBack">Arka yüz</label><select id="sBack"><option value="flat">Düz taban, 3D baskı için</option><option value="mirror">Önün aynası, iki yüzlü</option></select></div>
+  </fieldset>
+
+  <section id="save" hidden>
+    <h2>İndir</h2>
+    <div class="pick">
+      <button class="btn" id="dGlb">GLB, renkli</button>
+      <button class="btn" id="dStl">STL, 3D baskı</button>
+    </div>
+  </section>
+</main>
+
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {OBJLoader} from 'three/addons/loaders/OBJLoader.js';
+import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js';
+import {STLExporter} from 'three/addons/exporters/STLExporter.js';
+import {mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js';
+
+/* ---------- Ayarlar: servis değişirse yalnızca burayı düzenle ---------- */
+const GRADIO = 'https://cdn.jsdelivr.net/npm/@gradio/client@2.9.0/dist/index.min.js';
+const TRANSFORMERS = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/dist/transformers.min.js';
+const DEPTH_MODEL = 'onnx-community/depth-anything-v2-small';
+const SHAPE_SPACE = 'frogleo/Image-to-3D';
+const COLOR_SPACE = 'microsoft/TRELLIS.2';
+
+const $ = id => document.getElementById(id);
+const store = {
+  get(k){ try{ return localStorage.getItem(k) || ''; }catch{ return ''; } },
+  set(k,v){ try{ localStorage.setItem(k,v); }catch{} }
+};
+class Cancelled extends Error{}
+
+/* ---------- Sahne ---------- */
+const stage = $('stage');
+const renderer = new THREE.WebGLRenderer({antialias:true, alpha:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.toneMapping = THREE.NeutralToneMapping;
+stage.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+const pm = new THREE.PMREMGenerator(renderer);
+scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.75;
+const camera = new THREE.PerspectiveCamera(35, 1, 0.01, 100);
+const key = new THREE.DirectionalLight(0xffffff, 1.6);
+key.position.set(-2.5, 3, 2.5);
+camera.add(key); scene.add(camera);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.minDistance = 0.8; controls.maxDistance = 12;
+controls.autoRotateSpeed = 1.6;
+controls.autoRotate = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+$('tSpin').setAttribute('aria-pressed', controls.autoRotate);
+
+function home(){
+  const a = camera.aspect;
+  const dist = 4.1 / Math.min(1, a);
+  camera.position.set(dist*0.42, dist*0.24, dist*0.87);
+  controls.target.set(0,0,0); controls.update();
+}
+function resize(){
+  const w = stage.clientWidth, h = stage.clientHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w/h; camera.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(stage); resize(); home();
+renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); });
+
+const clay = new THREE.MeshStandardMaterial({color:0xa9b5bd, roughness:0.62, side:THREE.DoubleSide});
+let model = null, isDemo = true;
+
+function applyLook(){
+  if(!model) return;
+  const c = $('tClay').getAttribute('aria-pressed') === 'true';
+  clay.wireframe = $('tWire').getAttribute('aria-pressed') === 'true';
+  model.traverse(o => {
+    if(!o.isMesh) return;
+    o.userData.mat ??= o.material;
+    o.material = c ? clay : o.userData.mat;
+    [].concat(o.userData.mat).forEach(m => m.wireframe = clay.wireframe);
+  });
+}
+function dispose(root, keep){
+  root.traverse(o => {
+    if(!o.isMesh) return;
+    o.geometry.dispose();
+    [].concat(o.userData.mat || o.material).forEach(m => {
+      if(m === clay) return;
+      for(const v of Object.values(m)) if(v?.isTexture && v !== keep) v.dispose();
+      m.dispose();
+    });
+  });
+}
+function show(obj, keepTexture){
+  if(model){ scene.remove(model); dispose(model, keepTexture); }
+  model = obj; scene.add(obj); applyLook();
+  let tri = 0;
+  obj.traverse(o => { if(o.isMesh) tri += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count)/3; });
+  $('info').textContent = isDemo ? 'Örnek model. Parmağınla çevir.' : Math.round(tri).toLocaleString('tr-TR') + ' üçgen';
+  $('save').hidden = isDemo;
+}
+
+/* ---------- Kabartma geometrisi ---------- */
+// src: {w,h,d:Float32Array 0..1 (1 = yakın)}
+function gridSample(src, N){
+  const s = N / Math.max(src.w, src.h);
+  const gw = Math.max(2, Math.round(src.w*s)), gh = Math.max(2, Math.round(src.h*s));
+  const g = new Float32Array(gw*gh);
+  for(let y=0;y<gh;y++){
+    const fy = y/(gh-1)*(src.h-1), y0 = Math.floor(fy), y1 = Math.min(src.h-1,y0+1), ty = fy-y0;
+    for(let x=0;x<gw;x++){
+      const fx = x/(gw-1)*(src.w-1), x0 = Math.floor(fx), x1 = Math.min(src.w-1,x0+1), tx = fx-x0;
+      const a = src.d[y0*src.w+x0]*(1-tx)+src.d[y0*src.w+x1]*tx;
+      const b = src.d[y1*src.w+x0]*(1-tx)+src.d[y1*src.w+x1]*tx;
+      g[y*gw+x] = a*(1-ty)+b*ty;
+    }
+  }
+  return {gw, gh, g};
+}
+function blur(g, w, h){
+  const o = new Float32Array(g.length);
+  for(let y=0;y<h;y++) for(let x=0;x<w;x++){
+    let s=0,n=0;
+    for(let j=-1;j<=1;j++) for(let i=-1;i<=1;i++){
+      const X=x+i, Y=y+j;
+      if(X<0||Y<0||X>=w||Y>=h) continue;
+      const k=(2-Math.abs(i))*(2-Math.abs(j)); s+=g[Y*w+X]*k; n+=k;
+    }
+    o[y*w+x]=s/n;
+  }
+  return o;
+}
+// Kesimden kalan küçük kopuk parçaları siler (dört yönlü komşuluk)
+function dropIslands(cell, w, h){
+  const id = new Int32Array(cell.length), sizes=[0], stack=[];
+  for(let i=0;i<cell.length;i++){
+    if(!cell[i]||id[i]) continue;
+    const n=sizes.length; let c=0; stack.push(i); id[i]=n;
+    while(stack.length){
+      const p=stack.pop(), x=p%w, y=(p/w)|0; c++;
+      const push=q=>{ if(cell[q]&&!id[q]){ id[q]=n; stack.push(q); } };
+      if(x>0)push(p-1); if(x<w-1)push(p+1); if(y>0)push(p-w); if(y<h-1)push(p+w);
+    }
+    sizes.push(c);
+  }
+  const min = Math.max(...sizes)*0.04;
+  for(let i=0;i<cell.length;i++) if(cell[i] && sizes[id[i]]<min) cell[i]=0;
+}
+function buildRelief(src, map, o){
+  let {gw, gh, g} = gridSample(src, o.res);
+  for(let i=0;i<o.smooth;i++) g = blur(g, gw, gh);
+  const cw=gw-1, ch=gh-1, cell=new Uint8Array(cw*ch);
+  for(let y=0;y<ch;y++) for(let x=0;x<cw;x++){
+    const p=y*gw+x;
+    cell[y*cw+x] = o.cut===0 || Math.min(g[p],g[p+1],g[p+gw],g[p+gw+1])>=o.cut ? 1 : 0;
+  }
+  if(o.cut>0) dropIslands(cell, cw, ch);
+  const S=2/Math.max(gw-1,gh-1), base=0.05, n=gw*gh;
+  const pos=[], uv=[], idx=[];
+  const X=x=>(x-cw/2)*S, Y=y=>(ch/2-y)*S;
+  const Zf=p=>base+Math.max(0,(g[p]-o.cut)/(1-o.cut))*o.depth;
+  const Zb=p=>o.mirror ? -Zf(p) : 0;
+  for(const Z of [Zf,Zb]) for(let y=0;y<gh;y++) for(let x=0;x<gw;x++){
+    pos.push(X(x),Y(y),Z(y*gw+x)); uv.push(x/cw,1-y/ch);
+  }
+  // Duvar: a'dan b'ye giderken katı kısım solda kalır
+  const wall=(ax,ay,bx,by)=>{
+    const a=ay*gw+ax,b=by*gw+bx,k=pos.length/3;
+    pos.push(X(ax),Y(ay),Zf(a), X(bx),Y(by),Zf(b), X(ax),Y(ay),Zb(a), X(bx),Y(by),Zb(b));
+    for(let i=0;i<2;i++) uv.push(ax/cw,1-ay/ch, bx/cw,1-by/ch);
+    idx.push(k,k+2,k+1, k+1,k+2,k+3);
+  };
+  const on=(x,y)=>x>=0&&y>=0&&x<cw&&y<ch&&cell[y*cw+x];
+  for(let y=0;y<ch;y++) for(let x=0;x<cw;x++){
+    if(!cell[y*cw+x]) continue;
+    const a=y*gw+x,b=a+1,c=a+gw,d=c+1;
+    idx.push(a,c,b, b,c,d,  a+n,b+n,c+n, b+n,d+n,c+n);
+    if(!on(x,y-1)) wall(x+1,y,x,y);
+    if(!on(x,y+1)) wall(x,y+1,x+1,y+1);
+    if(!on(x-1,y)) wall(x,y,x,y+1);
+    if(!on(x+1,y)) wall(x+1,y+1,x+1,y);
+  }
+  // Kullanılmayan noktaları at
+  const remap=new Int32Array(pos.length/3).fill(-1), P=[], U=[];
+  const I=new Uint32Array(idx.length);
+  for(let i=0;i<idx.length;i++){
+    const v=idx[i];
+    if(remap[v]<0){ remap[v]=P.length/3; P.push(pos[v*3],pos[v*3+1],pos[v*3+2]); U.push(uv[v*2],uv[v*2+1]); }
+    I[i]=remap[v];
+  }
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(P,3));
+  geo.setAttribute('uv',new THREE.Float32BufferAttribute(U,2));
+  geo.setIndex(new THREE.BufferAttribute(I,1));
+  geo.computeVertexNormals(); geo.computeBoundingBox();
+  if(I.length){                                  // kesilen modeli ekrana göre büyüt
+    geo.center(); const b=geo.boundingBox.getSize(new THREE.Vector3()), k=2/Math.max(b.x,b.y,1e-6);
+    geo.scale(k,k,1); geo.computeVertexNormals();
+  }
+  return new THREE.Mesh(geo,new THREE.MeshStandardMaterial({map,roughness:0.75}));
+}
+function normalizeDepth(d){
+  const s=[]; const step=Math.max(1,Math.floor(d.length/20000));
+  for(let i=0;i<d.length;i+=step) s.push(d[i]);
+  s.sort((a,b)=>a-b);
+  const lo=s[Math.floor(s.length*0.01)], hi=s[Math.floor(s.length*0.995)], r=(hi-lo)||1;
+  return Float32Array.from(d,v=>Math.min(1,Math.max(0,(v-lo)/r)));
+}
+function texFrom(canvas){
+  const t=new THREE.CanvasTexture(canvas); t.colorSpace=THREE.SRGBColorSpace;
+  t.anisotropy=renderer.capabilities.getMaxAnisotropy(); return t;
+}
+
+/* Açılıştaki örnek: yükselti haritası */
+function demo(){
+  const W=300,H=300,d=new Float32Array(W*H),c=document.createElement('canvas'); c.width=W;c.height=H;
+  const x2=c.getContext('2d'),im=x2.createImageData(W,H);
+  const peaks=[[.36,.40,.16,1],[.64,.60,.13,.8],[.68,.27,.09,.55],[.27,.72,.10,.5]];
+  const bands=[[31,69,216],[74,117,226],[143,174,233],[222,226,214],[240,200,120],[232,140,72],[250,250,246]];
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+    const u=x/W,v=y/H; let z=0;
+    for(const [a,b,s,k] of peaks) z+=k*Math.exp(-((u-a)**2+(v-b)**2)/(2*s*s));
+    z+=0.035*Math.sin(u*21+v*8)*Math.cos(v*17-u*6);
+    z=Math.max(0,Math.min(1,z*0.95)); d[y*W+x]=z;
+    const b=bands[Math.min(6,Math.floor(z*7))],i=(y*W+x)*4;
+    im.data[i]=b[0];im.data[i+1]=b[1];im.data[i+2]=b[2];im.data[i+3]=255;
+  }
+  x2.putImageData(im,0,0);
+  const m=buildRelief({w:W,h:H,d},texFrom(c),{res:180,smooth:0,cut:0,depth:0.8,mirror:false});
+  m.rotation.x=-0.9; m.scale.setScalar(0.86);
+  const g=new THREE.Group(); g.add(m); show(g);
+}
+demo();
+
+/* ---------- Fotoğraf ---------- */
+let photo=null;            // canvas
+let relief=null;           // {src, map}
+let busyJob=null;          // {cancel}
+
+async function loadPhoto(file){
+  if(!file) return;
+  fail('');
+  try{
+    let bmp;
+    try{ bmp=await createImageBitmap(file,{imageOrientation:'from-image'}); }
+    catch{ bmp=await new Promise((ok,no)=>{ const i=new Image(); i.onload=()=>ok(i); i.onerror=no; i.src=URL.createObjectURL(file); }); }
+    const s=Math.min(1,1024/Math.max(bmp.width,bmp.height));
+    const c=document.createElement('canvas');
+    c.width=Math.max(1,Math.round(bmp.width*s)); c.height=Math.max(1,Math.round(bmp.height*s));
+    const x=c.getContext('2d',{willReadFrequently:true});
+    x.fillStyle='#fff'; x.fillRect(0,0,c.width,c.height);
+    x.drawImage(bmp,0,0,c.width,c.height);
+    photo=c;
+    $('thumb').src=c.toDataURL('image/jpeg',0.7);
+    $('thumbText').textContent='Fotoğraf hazır. Tek nesneli, sade arka planlı fotoğraf en iyi sonucu verir.';
+    $('thumbRow').hidden=false; refresh();
+  }catch{ fail('Bu dosya açılamadı. JPG, PNG veya WebP bir fotoğraf seç.'); }
+}
+for(const id of ['fGallery','fCam']) $(id).addEventListener('change',e=>{ loadPhoto(e.target.files[0]); e.target.value=''; });
+addEventListener('paste',e=>{ const f=[...(e.clipboardData?.files||[])].find(f=>f.type.startsWith('image/')); if(f) loadPhoto(f); });
+
+/* ---------- Durum ---------- */
+function fail(t){ $('err').textContent=t; $('err').hidden=!t; if(t) scrollTo({top:0,behavior:'smooth'}); }
+function status(t,p){ $('busy').hidden=false; $('busyText').textContent=t; if(p==null) $('bar').removeAttribute('value'); else $('bar').value=p; }
+const mode=()=>document.querySelector('[name=mode]:checked').value;
+function refresh(){
+  const m=mode();
+  $('tokenBox').hidden=m==='relief'; $('cloudNote').hidden=m==='relief';
+  $('go').disabled=!photo||!!busyJob;
+}
+document.querySelectorAll('[name=mode]').forEach(r=>r.addEventListener('change',refresh));
+$('token').value=store.get('hf_token');
+$('token').addEventListener('change',()=>{ $('token').value=$('token').value.trim(); store.set('hf_token',$('token').value); });
+
+/* ---------- 1) Telefonda derinlik tahmini ---------- */
+let worker=null;
+function getWorker(){
+  if(worker) return worker;
+  const code=`
+    let pipe;
+    onmessage=async e=>{
+      try{
+        const T=await import(${JSON.stringify(TRANSFORMERS)});
+        T.env.allowLocalModels=false;
+        const files={};
+        pipe??=await T.pipeline('depth-estimation',${JSON.stringify(DEPTH_MODEL)},{device:'wasm',dtype:'q8',progress_callback:p=>{
+          if(p.status==='progress'&&p.total){ files[p.file]=[p.loaded,p.total];
+            let a=0,b=0; for(const f of Object.values(files)){a+=f[0];b+=f[1];}
+            if(b>1e6) postMessage({p:a/b,mb:b/1e6}); }
+        }});
+        postMessage({run:true});
+        const {data,w,h}=e.data;
+        const img=new T.RawImage(new Uint8ClampedArray(data),w,h,4).rgb();
+        const t=(await pipe(img)).predicted_depth;
+        const d=Float32Array.from(t.data), dims=t.dims;
+        postMessage({d,w:dims.at(-1),h:dims.at(-2)},[d.buffer]);
+      }catch(err){ postMessage({err:String(err&&err.message||err)}); }
+    };`;
+  const url=URL.createObjectURL(new Blob([code],{type:'text/javascript'}));
+  return worker=new Worker(url,{type:'module'});
+}
+function estimateDepth(job){
+  return new Promise((ok,no)=>{
+    const w=getWorker(), stop=e=>{ w.terminate(); worker=null; no(e); };
+    job.cancel=()=>stop(new Cancelled());
+    w.onerror=e=>stop(new Error(e.message||'worker'));
+    w.onmessage=({data:m})=>{
+      if(m.err) stop(new Error(m.err));
+      else if(m.run) status('Derinlik hesaplanıyor. Telefona göre biraz sürebilir.');
+      else if(m.p!=null) status('Model bir kez indiriliyor ('+Math.round(m.mb)+' MB)',Math.min(1,m.p));
+      else ok(m);
+    };
+    status('Hazırlanıyor');
+    const i=photo.getContext('2d').getImageData(0,0,photo.width,photo.height);
+    w.postMessage({data:i.data.buffer,w:i.width,h:i.height},[i.data.buffer]);
+  });
+}
+function reliefOpts(){ return {depth:$('sDepth').value/100,cut:$('sCut').value/100,smooth:+$('sSmooth').value,res:+$('sRes').value,mirror:$('sBack').value==='mirror'}; }
+function labels(){ $('sDepth').nextElementSibling.value='%'+$('sDepth').value; $('sCut').nextElementSibling.value='%'+$('sCut').value; $('sSmooth').nextElementSibling.value=$('sSmooth').value; }
+let tick=0;
+function rebuild(){
+  labels(); if(!relief||tick) return;
+  tick=setTimeout(()=>{ tick=0; if(relief) show(buildRelief(relief.src,relief.map,reliefOpts()),relief.map); },60);
+}
+for(const id of ['sDepth','sCut','sSmooth','sRes','sBack']) $(id).addEventListener('input',rebuild);
+labels();
+
+/* ---------- 2-3) Ücretsiz Hugging Face Space'leri ---------- */
+function findModel(v,out=[]){
+  if(!v||typeof v!=='object') return out;
+  const u=v.url||v.path;
+  if(typeof u==='string'&&/\.(glb|obj)($|\?)/i.test(u)) out.push(v.url||v.path);
+  else for(const x of Object.values(v)) findModel(x,out);
+  return out;
+}
+async function call(app,job,fn,args,what){
+  if(job.dead) throw new Cancelled();
+  const sub=app.submit(fn,args);
+  job.sub=sub;
+  for await(const ev of sub){
+    if(job.dead) throw new Cancelled();
+    if(ev.type==='data') return ev.data;
+    if(ev.type==='status'){
+      if(ev.stage==='error') throw new Error(ev.message||'Sunucu hatası');
+      if(ev.stage==='pending') status(ev.position>0?'Sırada bekleniyor, önünde '+ev.position+' kişi var':what);
+    }
+  }
+  throw new Error(job.dead?'':'Sunucudan yanıt gelmedi');
+}
+async function download(url,job){
+  for(let i=0;;i++){
+    if(job.dead) throw new Cancelled();
+    try{ const r=await fetch(url); if(!r.ok) throw new Error('İndirme hatası '+r.status); return await r.arrayBuffer(); }
+    catch(e){ if(i>=4) throw e; await new Promise(r=>setTimeout(r,900)); }
+  }
+}
+function fit(obj){
+  const b=new THREE.Box3().setFromObject(obj), s=b.getSize(new THREE.Vector3()), c=b.getCenter(new THREE.Vector3());
+  const k=2/Math.max(s.x,s.y,s.z,1e-6), g=new THREE.Group();
+  obj.position.sub(c); g.scale.setScalar(k); g.add(obj); return g;
+}
+async function cloud(kind,job){
+  let sub; job.cancel=()=>{ job.dead=true; try{ job.sub?.cancel(); }catch{} job.reject(new Cancelled()); };
+  const stopped=new Promise((_,no)=>job.reject=no);
+  const work=(async()=>{
+    status('Ücretsiz sunucuya bağlanılıyor');
+    const {Client}=await import(GRADIO);
+    const token=$('token').value.trim();
+    const app=await Client.connect(kind==='shape'?SHAPE_SPACE:COLOR_SPACE,{...(token?{token}:{}),events:['data','status'],record_history:false});
+    const blob=await new Promise(r=>photo.toBlob(r,'image/png'));
+    const file=new File([blob],'foto.png',{type:'image/png'});
+    let data;
+    if(kind==='shape'){
+      data=await call(app,job,'/gen_shape',{image:file,steps:5,guidance_scale:5.5,seed:1234,octree_resolution:256,num_chunks:8000,target_face_num:40000,randomize_seed:true},'3D şekil üretiliyor');
+    }else{
+      try{ await call(app,job,'/start_session',{},'Oturum açılıyor'); }catch(e){ if(e instanceof Cancelled) throw e; }
+      const pre=await call(app,job,'/preprocess_image',{input:file},'Arka plan temizleniyor');
+      data=await call(app,job,'/generate_glb',{image:pre[0],seed:Math.floor(Math.random()*2147483647),resolution:'512',decimation_target:100000,texture_size:1024},'Renkli 3D model üretiliyor, birkaç dakika sürebilir');
+    }
+    const urls=findModel(data);
+    const url=urls.find(u=>/\.glb/i.test(u))||urls[0];
+    if(!url) throw new Error('Sunucu model dosyası göndermedi');
+    status('Model indiriliyor');
+    const buf=await download(url,job);
+    if(/\.obj/i.test(url)){
+      const o=new OBJLoader().parse(new TextDecoder().decode(buf));
+      o.traverse(m=>{ if(!m.isMesh) return;
+        let g=m.geometry; g.deleteAttribute('normal'); if(g.attributes.uv) g.deleteAttribute('uv'); if(g.attributes.color) g.deleteAttribute('color');
+        g=mergeVertices(g,1e-5); g.computeVertexNormals(); m.geometry=g;
+        m.material=new THREE.MeshStandardMaterial({color:0xa9b5bd,roughness:0.62,side:THREE.DoubleSide});
+      });
+      return fit(o);
+    }
+    return fit((await new GLTFLoader().parseAsync(buf,'')).scene);
+  })();
+  work.catch(()=>{});
+  return Promise.race([work,stopped]);
+}
+
+function explain(e,m){
+  const t=String(e?.message||e);
+  if(/quota|exceeded|ZeroGPU/i.test(t)) return $('token').value
+    ? 'Bugünkü ücretsiz kotan dolmuş görünüyor. Yarın tekrar dene ya da kabartmayı kullan.'
+    : 'Üyeliksiz kota bu bağlantı için dolmuş. Hugging Face anahtarı ekle ya da kabartmayı kullan.';
+  if(/401|403|unauthor|invalid.*token/i.test(t)) return 'Anahtar kabul edilmedi. Hugging Face’te yeni bir “Read” anahtarı oluşturup tekrar yapıştır.';
+  if(!navigator.onLine) return 'İnternet bağlantısı yok. Bağlanıp tekrar dene.';
+  if(m==='relief') return 'Telefonda çalıştırılamadı. Diğer sekmeleri kapatıp tekrar dene. Ayrıntı: '+t;
+  return 'Ücretsiz sunucu yanıt vermedi. Birkaç dakika sonra tekrar dene ya da kabartmayı kullan. Ayrıntı: '+t;
+}
+
+$('cancel').addEventListener('click',()=>busyJob?.cancel?.());
+$('go').addEventListener('click',async()=>{
+  const m=mode(); fail('');
+  if(m==='color'&&!$('token').value.trim()){ fail('Renkli tam 3D için önce Hugging Face anahtarını gir.'); $('token').focus(); return; }
+  const job=busyJob={}; refresh();
+  scrollTo({top:0,behavior:'smooth'});
+  try{
+    if(m==='relief'){
+      const shot=photo, r=await estimateDepth(job);
+      const map=texFrom(shot);
+      relief={src:{w:r.w,h:r.h,d:normalizeDepth(r.d)},map};
+      isDemo=false; $('tune').hidden=false;
+      show(buildRelief(relief.src,map,reliefOpts()));
+    }else{
+      const o=await cloud(m,job);
+      relief=null; isDemo=false; $('tune').hidden=true; show(o);
+    }
+    home();
+  }catch(e){ if(!(e instanceof Cancelled)) { console.error(e); fail(explain(e,m)); } }
+  finally{ busyJob=null; $('busy').hidden=true; refresh(); }
+});
+
+/* ---------- Araçlar ve indirme ---------- */
+const toggle=(id,fn)=>$(id).addEventListener('click',()=>{ const v=$(id).getAttribute('aria-pressed')!=='true'; $(id).setAttribute('aria-pressed',v); fn(v); });
+toggle('tSpin',v=>controls.autoRotate=v);
+toggle('tClay',applyLook); toggle('tWire',applyLook);
+$('tHome').addEventListener('click',home);
+
+function saveFile(data,name,type){
+  const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([data],{type})); a.download=name;
+  document.body.append(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+}
+// Dışa aktarırken gri/tel kafes görünümü dosyaya geçmesin
+async function clean(fn){
+  const mats=[];
+  model.traverse(o=>{ if(o.isMesh){ mats.push([o,o.material]); o.material=o.userData.mat||o.material; [].concat(o.material).forEach(m=>m.wireframe=false); } });
+  try{ return await fn(); } finally{ mats.forEach(([o,m])=>o.material=m); applyLook(); }
+}
+$('dGlb').addEventListener('click',async()=>{
+  try{ saveFile(await clean(()=>new GLTFExporter().parseAsync(model,{binary:true})),'model.glb','model/gltf-binary'); }
+  catch(e){ fail('GLB hazırlanamadı. Ayrıntı: '+e.message); }
+});
+$('dStl').addEventListener('click',()=>{
+  try{
+    const g=new THREE.Group(), c=model.clone();
+    if(!relief) g.rotation.x=Math.PI/2;           // tam modeller ayakta dursun
+    g.scale.setScalar(50); g.add(c); g.updateMatrixWorld(true);   // en uzun kenar yaklaşık 100 mm
+    saveFile(new STLExporter().parse(g,{binary:true}),'model.stl','model/stl');
+  }catch(e){ fail('STL hazırlanamadı. Ayrıntı: '+e.message); }
+});
+refresh();
+</script>
+</body>
+</html>
